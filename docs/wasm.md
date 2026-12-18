@@ -1,6 +1,6 @@
 # TSNC for Rust and WebAssembly
 
-Encode two to four related RGB textures into a single TSNC file, inspect a bundle, or decode an individual image and mip. The same CPU codec runs in a native Rust application, a browser worker, or Node.js. The Wasm module has no GPU, WASI, or server dependencies.
+Encode two to four related RGB textures into a single TSNC file, inspect a bundle, or decode an individual image and mip. The CPU codec runs in a native Rust application, a browser worker, or Node.js. An optional WebGPU training session can also optimize BC1 parameters. The CPU API works without GPU support.
 
 ## Browser
 
@@ -24,7 +24,7 @@ try {
 }
 ```
 
-Calls are synchronous after initialization. Use a Web Worker for training or large mips. Input and output arrays are copied across the Wasm boundary. Budget memory for both copies and release each set when done. Decoding a 4096 × 4096 mip produces 64 MiB of RGBA8 for one image.
+CPU codec calls are synchronous after initialization. Use a Web Worker for training or large mips. Input and output arrays are copied across the Wasm boundary. Budget memory for both copies and release each set when done. Decoding a 4096 × 4096 mip produces 64 MiB of RGBA8 for one image.
 
 ## Node.js
 
@@ -49,6 +49,37 @@ try {
 }
 ```
 
+## GPU training
+
+Use a browser with WebGPU enabled over HTTPS or localhost. Initialize the module as above and import `GpuTrainer` alongside `TextureSet`. Supply tightly packed RGBA8 bytes, one complete image after another.
+
+```js
+async function train(pixels, width, height) {
+  const trainer = await GpuTrainer.create(pixels, width, height, 3, {
+    latents: 3, downscale: [1, 2, 4, 8], hidden: 16, activation: 0,
+    batchSize: 512, mlpRate: 0.001, latentRate: 0.01
+  })
+  try {
+    for (let i = 0; i < 10; i++) await trainer.step(10)
+    const snapshot = await trainer.checkpoint(false, false)
+    try {
+      console.log(snapshot.iteration, snapshot.loss)
+      return snapshot.toBytes()
+    } finally {
+      snapshot.free()
+    }
+  } finally {
+    trainer.free()
+  }
+}
+```
+
+Await one operation at a time. Pause between calls, advance a single step with `await trainer.step(1)`, and cancel by freeing the trainer after the current operation finishes. A session supports up to 100000 updates. Valid settings include 2–4 textures, 2–4 latents, widths 16 or 32, activations 0–2 (ReLU, SiLU, GELU), batch sizes 1–4096 and learning rates 0–1. Supply four power-of-two divisors from 1 to 16, starting with 1.
+
+`checkpoint()` reads the current FP16 bundle and diagnostic data. Its two optional booleans enable network and latent diagnostics respectively. Each defaults to true. `mlp()` and `latents()` return Float32Arrays with five numbers per parameter in order of value, gradient, first moment, second moment and delta. Network parameters are input-major weights then biases for each layer. Each base-level BC1 block has six endpoint components followed by sixteen interpolation parameters. The reported loss is the last pre-update minibatch mean absolute RGB error.
+
+The GPU trainer jointly updates the network and BC1 endpoints and selectors using Adam. Lower mips are regenerated at checkpoints. Each base-level block needs 528 bytes of parameter storage, subject to adapter limits. The editor and the JS API use the same Rust backend and WGSL kernels.
+
 ## API and format
 
 All indices start at zero. Supply unsigned integers for dimensions, counts, steps, and indices. Pass tightly packed row-major bytes in a `Uint8Array`. Invalid files, incompatible dimensions, and unavailable images or levels throw errors.
@@ -69,7 +100,7 @@ All indices start at zero. Supply unsigned integers for dimensions, counts, step
 
 Filter IDs 0–9 select point, bilinear, triangle, Gaussian, Lanczos2, Lanczos3, Kaiser, Toksvig (RGB only), bicubic, and sharpen. The RGB8 reference cases match the SDK. Floating-point filtering can differ slightly from ISPC.
 
-The decoder handles three-layer FP16 and FP32 networks with ReLU, SiLU, or GELU and 2–4 RGB outputs. The portable encoder builds a bilinear mip chain and fixed BC1 surfaces. With fewer latents than images it uses principal component analysis to retain correlated channels. It fits a ReLU network to sampled base-level texels and writes FP16 weights. The encoder has its own settings hash. Training time, compression quality, and output bytes can differ from the SDK's Direct3D joint optimization. The Windows editor, shader integration, and GPU session APIs remain in the original SDK.
+The decoder handles three-layer FP16 and FP32 networks with ReLU, SiLU, or GELU and 2–4 RGB outputs. The CPU encoder builds a bilinear mip chain and fixed BC1 surfaces. With fewer latents than images it uses principal component analysis to retain correlated channels. It fits a ReLU network to sampled base-level texels and writes FP16 weights. The encoder has its own settings hash. Training time, compression quality, and output bytes can differ from the SDK's Direct3D joint optimization. The Windows editor, shader integration, and GPU session APIs remain in the original SDK.
 
 ## Build from the repository
 

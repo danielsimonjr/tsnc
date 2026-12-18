@@ -1,4 +1,4 @@
-//! Portable CPU codec for Intel Texture Set Neural Compression bundles.
+//! Portable codec for Intel Texture Set Neural Compression bundles.
 #![forbid(unsafe_code)]
 
 pub mod blocks;
@@ -6,6 +6,8 @@ pub mod bundle;
 pub mod decode;
 pub mod encode;
 pub mod filters;
+#[cfg(feature = "gpu")]
+pub mod gpu;
 pub mod quality;
 
 #[cfg(target_arch = "wasm32")]

@@ -18,6 +18,15 @@ npm pack ./pkg
 The [Rust guide](docs/wasm.md) covers the JavaScript API, PNG command-line
 example, compatibility tests, and differences from GPU training.
 
+### Texture editor and GPU training
+
+Run the [Rust texture editor](docs/rust-editor.md) on desktop with
+`cargo run --locked --release -p tsnc-editor` or build the browser edition with
+`bash editor/build.sh`. The editor can import images, train a model, compare
+checkpoints, inspect parameters and export TSNC files. The Rust library exposes
+`tsnc::gpu::Trainer` with the `gpu` feature. The JS package includes `GpuTrainer`
+for WebGPU.
+
 # Original Windows SDK
 ## Setting up environment (Windows)
 - Visual Studio 2022 with the following packages from the installer options:

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TSNC Texture Editor</title>
+  <style>
+    html,body,canvas {margin:0; width:100%; height:100%; overflow:hidden; background:#0f1319; color:#d2dae2}
+    #status {position:fixed; top:42%; width:100%; text-align:center; font:16px system-ui,sans-serif}
+    canvas {display:block; touch-action:none}
+  </style>
+</head>
+<body>
+  <canvas id="editor" aria-label="TSNC Texture Editor"></canvas>
+  <div id="status" role="status">Loading TSNC Texture Editor…</div>
+  <script type="module">
+    const status = document.getElementById("status");
+    try {
+      const {default: init, start} = await import("./tsnc_editor.js");
+      await init();
+      await start(document.getElementById("editor"));
+      status.remove();
+    } catch (error) {
+      status.textContent = "Unable to start the editor. Check WebGL support and the server configuration. " + error;
+      console.error(error);
+    }
+  </script>
+</body>
+</html>

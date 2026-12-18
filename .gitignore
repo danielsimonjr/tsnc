@@ -564,3 +564,5 @@ FodyWeavers.xsd
 /target/
 /pkg/
 /*.tgz
+
+/editor/dist/
