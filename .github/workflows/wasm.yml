@@ -1,0 +1,33 @@
+name: Rust and WebAssembly
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  codec:
+    runs-on: ubuntu-latest
+    env:
+      TSNC_TEST_DATA: tests/data
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo fmt --check
+      - run: cargo test --locked
+      - name: Fetch SDK test bundles and verify against LFS pointers
+        run: |
+          for file in tests/data/test{1,2}.tsnc; do
+            hash=$(sed -n 's/^oid sha256://p' "$file")
+            curl -fsSL --retry 3 "https://media.githubusercontent.com/media/intel/tsnc/36d994ae983f498a7c32dc63e65a80ea7866103b/$file" -o "$file"
+            echo "$hash  $file" | sha256sum -c -
+          done
+      - run: cargo test --release --locked -- --ignored
+      - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - run: bash wasm/build.sh
+      - run: node wasm/test.mjs
+      - run: npm pack ./pkg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tsnc-wasm
+          path: "*.tgz"
