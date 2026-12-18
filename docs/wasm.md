@@ -69,7 +69,7 @@ All indices start at zero. Supply unsigned integers for dimensions, counts, step
 
 Filter IDs 0–9 select point, bilinear, triangle, Gaussian, Lanczos2, Lanczos3, Kaiser, Toksvig (RGB only), bicubic, and sharpen. The RGB8 reference cases match the SDK. Floating-point filtering can differ slightly from ISPC.
 
-The decoder handles three-layer FP16 and FP32 networks with ReLU, SiLU, or GELU and 2–4 RGB outputs. The portable encoder builds a bilinear mip chain and fixed BC1 surfaces. With fewer latents than images it uses principal component analysis to retain correlated channels. It fits a ReLU network to sampled base-level texels and writes FP16 weights. The encoder has its own settings hash. Training time, compression quality, and output bytes can differ from the SDK's Direct3D joint optimization. The Windows editor, shader integration, and GPU session APIs remain in the original SDK.
+The decoder handles three-layer FP16 and FP32 networks with ReLU, SiLU, or GELU and 2–4 RGB outputs. The portable encoder builds a bilinear mip chain and fixed BC1 surfaces. With fewer latents than images it uses principal component analysis to retain correlated channels. It fits a ReLU network to sampled base-level texels and writes FP16 weights. The encoder has its own settings hash. Training time, compression quality, and output bytes can differ from the SDK's Direct3D joint optimization. The Windows editor, shader integration, and GPU session APIs are available in the [original Windows SDK](https://github.com/danielsimonjr/tsnc/tree/36d994ae983f498a7c32dc63e65a80ea7866103b).
 
 ## Build from the repository
 
