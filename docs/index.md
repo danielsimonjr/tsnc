@@ -1,10 +1,13 @@
-Intel(R) TSNC SDK Documentation
+# TSNC documentation
 
-# Intel(R) Texture Set Neural Compression (TSNC) SDK
+- [Rust, WebAssembly and the PNG CLI](wasm.md)
+- [Desktop and browser texture editor](rust-editor.md)
+- [TSNC file format](programming_guide/file_format.md)
 
-This programming guide contains information about how to use the **Intel(R) TSNC** SDK to create and interact with highly compressed images in real-time 3D applications.
+## Windows SDK reference
 
-## In this section
+The following documents describe the [original Windows SDK](https://github.com/danielsimonjr/tsnc/tree/36d994ae983f498a7c32dc63e65a80ea7866103b).
+They cover the C++ and Direct3D APIs for readers working with existing applications.
 
 | Topic                           | Description |
 |---------------------------------|-------------|

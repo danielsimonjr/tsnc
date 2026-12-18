@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Intel Corporation
 // SPDX-License-Identifier: MIT
 
-//! Portable equivalent of the SDK's CPU decoder (see source/tsnc_decompress).
+//! Portable equivalent of the SDK's CPU decoder (Intel TSNC SDK 1.0).
 use crate::blocks::decode_bc1_block;
 use crate::bundle::{Bundle, Latent, Layer};
 use half::f16;
@@ -382,7 +382,7 @@ mod tests {
         assert!(Decoder::new(&b).is_err());
     }
 
-    // Golden vectors from tests/tsnc_decompress/tsnc_test_decompress.cpp.
+    // Golden vectors from the Intel TSNC SDK 1.0 decompression tests.
     #[test]
     #[ignore = "requires Git LFS test2.tsnc"]
     fn sdk_pixel_and_block() {

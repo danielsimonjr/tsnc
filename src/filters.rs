@@ -266,7 +266,7 @@ pub fn mipmaps<T: Sample>(
 mod tests {
     use super::*;
 
-    // PrefiltersMatchBaseline in tests/tsnc_shared/tsnc_test_ispc_output.cpp.
+    // PrefiltersMatchBaseline in the Intel TSNC SDK 1.0 ISPC output tests.
     fn rgb8_fixture() -> Vec<u8> {
         (0..9 * 7 * 3)
             .map(|i| {

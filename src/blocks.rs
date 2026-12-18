@@ -213,7 +213,7 @@ mod tests {
 
     #[test]
     fn sdk_reference_blocks() {
-        // Fixed selectors from tests/tsnc_shared/tsnc_test_ispc_output.cpp.
+        // Fixed selectors from the Intel TSNC SDK 1.0 ISPC output tests.
         let black = [0, 0, 0, 255];
         let white = [255; 4];
         let vectors = [

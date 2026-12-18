@@ -1,10 +1,13 @@
-# Texture Set Neural Compression (TSNC) SDK
+# Texture Set Neural Compression in Rust
 
-## Rust and WebAssembly
+TSNC packs related RGB textures into a single file. The Rust codec reads TSNC
+v1 and v2 bundles and writes v2. It runs on desktop, in browsers and in Node.js.
+GPU training is available on desktop and in browsers with WebGPU support.
+The WebAssembly package includes TypeScript declarations.
 
-The [portable codec](docs/wasm.md) builds with Cargo on native platforms and
-as a browser and Node.js package with TypeScript declarations. It supports
-TSNC bundle I/O, CPU training, neural decompression, BC1, mipmaps, and PSNR.
+## Build and test
+
+Install stable Rust with rustup, Bash and Node.js 22 or later with npm.
 
 ```sh
 cargo test --locked
@@ -15,49 +18,23 @@ node wasm/test.mjs
 npm pack ./pkg
 ```
 
-The [Rust guide](docs/wasm.md) covers the JavaScript API, PNG command-line
-example, compatibility tests, and differences from GPU training.
+The build writes the ES module, declarations and Wasm binary to `pkg/`.
+See the [Rust and WebAssembly guide](docs/wasm.md) for browser and Node.js
+examples, the PNG command-line tool, and tests with the original SDK bundles.
 
-### Texture editor and GPU training
+## Texture editor and GPU training
 
 Run the [Rust texture editor](docs/rust-editor.md) on desktop with
-`cargo run --locked --release -p tsnc-editor` or build the browser edition with
-`bash editor/build.sh`. The editor can import images, train a model, compare
-checkpoints, inspect parameters and export TSNC files. The Rust library exposes
-`tsnc::gpu::Trainer` with the `gpu` feature. The JS package includes `GpuTrainer`
-for WebGPU.
+`cargo run --locked --release -p tsnc-editor`. To build the browser edition,
+run `bash editor/build.sh` after installing the Wasm tools above. The editor can
+import images, train a model, compare checkpoints, inspect parameters and export
+TSNC files. The Rust library exposes `tsnc::gpu::Trainer` with the `gpu` feature.
+The JavaScript package includes [`GpuTrainer` for WebGPU](docs/wasm.md#gpu-training).
 
-# Original Windows SDK
-## Setting up environment (Windows)
-- Visual Studio 2022 with the following packages from the installer options:
-  - Workloads
-    - **Desktop Development for C++**
-  - Individual Components
-    - SDKs, libraries, and frameworks
-      - **Windows 11 SDK (10.0.22621.0) for Desktop C++ x86 and x64**
-- CMake 4.0+
-- Latest GPU drivers with Shader Model 6.10 support
+## Compatibility
 
-## Building
-```bash
-# Clone
-git clone https://github.com/intel/tsnc
-cd ./tsnc
-git submodule update --init --recursive
-# Generate and build
-cmake -B _build
-cmake --build _build --config Release --parallel
-```
-
-## Running tests
-```bash
-cd ./_build
-# Run unit tests
-ctest -C Release -L Unit
-```
-
-# Documentation
-The SDK has extensive documentation which you can find in the [docs](./docs) folder.
-
-# Known issues
-- There is currently an issue which produces lower texture set quality when training on AMD GPU hardware.
+The CPU encoder trains a network on fixed BC1 surfaces. The GPU trainer updates
+the network and BC1 surfaces together at mip zero and regenerates lower mips
+at checkpoints. Compression quality and output bytes can differ from the
+original Direct3D implementation. For the legacy C++ API, Windows editor,
+GPU trainer and shaders, see the [original Windows SDK](https://github.com/danielsimonjr/tsnc/tree/36d994ae983f498a7c32dc63e65a80ea7866103b).

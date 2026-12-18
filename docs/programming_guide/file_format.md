@@ -306,8 +306,8 @@ Stored in the `format` field of each latent surface chunk and validated on load.
 
 | Name                              | Value | Description |
 |-----------------------------------| ----- | -------------|
-| `TSNC_TEXTURE_FORMAT_UNCOMPRESSED`| 0     | Uncompressed texel data. Accepted by the format validator. |
-| `TSNC_TEXTURE_FORMAT_BC1`         | 1     | BC1 blocks (`4 x 4` texels, 8 bytes per block). Required for latent surfaces: the mip-offset calculation asserts BC1. |
+| `TSNC_TEXTURE_FORMAT_UNCOMPRESSED`| 1     | Uncompressed texel data. Accepted by the format validator. |
+| `TSNC_TEXTURE_FORMAT_BC1`         | 0     | BC1 blocks (`4 x 4` texels, 8 bytes per block). Required for latent surfaces: the mip-offset calculation asserts BC1. |
 
 Both values pass validation, but latent surfaces in a TSNC bundle must currently be `BC1`.
 
