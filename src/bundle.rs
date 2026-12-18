@@ -265,8 +265,8 @@ impl Bundle {
         Ok(bundle)
     }
 
-    /// Write a packed v2 bundle, rounding values to the selected precision.
-    pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
+    /// Size of the packed v2 file, including headers, without copying its payload.
+    pub fn serialized_size(&self) -> Result<u64, String> {
         self.validate()?;
         let network_offset = 25 + self.latents.len() * 8;
         // Compute the complete size in u64 before reserving on wasm32. This
@@ -279,6 +279,13 @@ impl Bundle {
         for latent in &self.latents {
             size += 22 + latent.data.len() as u64;
         }
+        Ok(size)
+    }
+
+    /// Write a packed v2 bundle, rounding values to the selected precision.
+    pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
+        let size = self.serialized_size()?;
+        let network_offset = 25 + self.latents.len() * 8;
         let mut bytes = Vec::new();
         bytes
             .try_reserve_exact(
@@ -355,6 +362,7 @@ mod tests {
         assert_eq!(latent.mip(1).unwrap(), &V1[85..]);
         assert!(latent.mip(2).is_err());
         let bytes = bundle.to_bytes().unwrap();
+        assert_eq!(bundle.serialized_size().unwrap(), bytes.len() as u64);
         assert_eq!(&bytes[..5], b"TSNC\x02");
         assert_eq!(Bundle::from_bytes(&bytes).unwrap(), bundle);
     }
@@ -368,6 +376,7 @@ mod tests {
         bundle.layers[0].weights.push(0.0);
         bundle.layers[0].biases.push(0.0);
         let bytes = bundle.to_bytes().unwrap();
+        assert_eq!(bundle.serialized_size().unwrap(), bytes.len() as u64);
         assert_eq!(&bytes[63..71], &[0, 60, 0, 0, 0, 184, 0, 0]);
         assert_eq!(Bundle::from_bytes(&bytes).unwrap(), bundle);
         bundle.layers[0].weights.pop();

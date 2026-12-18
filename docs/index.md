@@ -1,6 +1,7 @@
 # TSNC documentation
 
 - [Rust, WebAssembly and the PNG CLI](wasm.md)
+- [Desktop and browser texture editor](rust-editor.md)
 - [TSNC file format](programming_guide/file_format.md)
 
 ## Windows SDK reference

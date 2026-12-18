@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import init, { TextureSet, encodeBc1, decodeBc1, mipmaps, mipmapsFloat, psnr } from '../pkg/tsnc.js'
+import init, { GpuTrainer, TextureSet, encodeBc1, decodeBc1, mipmaps, mipmapsFloat, psnr } from '../pkg/tsnc.js'
 
 await init({ module_or_path: await readFile(new URL('../pkg/tsnc_bg.wasm', import.meta.url)) })
 const input = new Uint8Array(16 * 16 * 4 * 3)
 for (let i = 0; i < input.length; i += 4) {
   input.set([i % 256, (i >> 2) % 256, (i >> 10) * 100, 255], i)
+}
+// Unsupported compute should reject cleanly and leave the CPU codec usable.
+if (!globalThis.navigator?.gpu) {
+  await assert.rejects(GpuTrainer.create(input, 16, 16, 3), /WebGPU/)
 }
 const image = input.subarray(0, 1024)
 assert.equal(psnr(image, image, 16, 16, 4), -1)

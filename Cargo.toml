@@ -5,17 +5,31 @@ edition = "2024"
 description = "Portable Texture Set Neural Compression codec"
 license = "MIT"
 repository = "https://github.com/danielsimonjr/tsnc"
-include = ["src/**/*.rs", "LICENSE.txt", "README.md", "docs/wasm.md", "examples/tsnc.rs", "tests/codec.rs"]
+include = ["src/**/*.rs", "src/*.wgsl", "LICENSE.txt", "README.md", "docs/wasm.md", "examples/tsnc.rs", "tests/codec.rs"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[workspace]
+members = ["editor"]
+default-members = ["."]
+resolver = "3"
+
+[features]
+gpu = ["dep:wgpu", "dep:bytemuck", "dep:futures-channel", "dep:wasm-bindgen-futures", "dep:js-sys", "dep:serde"]
+
 [dependencies]
+wgpu = { version = "26.0.1", optional = true }
+bytemuck = { version = "1", features = ["derive"], optional = true }
+futures-channel = { version = "0.3", optional = true }
 half = "2"
 serde_json = "1"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = { version = "0.4", optional = true }
+js-sys = { version = "0.3", optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
 
 [profile.release]
 lto = true
@@ -25,3 +39,7 @@ panic = "abort"
 
 [dev-dependencies]
 png = "0.18"
+pollster = "0.4"
+
+[profile.dev]
+debug = 0

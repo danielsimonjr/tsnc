@@ -1,0 +1,115 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>TSNC WebGPU integration test</title>
+<body data-status="running">
+<pre id="result">Running WebGPU training…</pre>
+<script type="module">
+  function assert(ok, message) {
+    if (!ok) throw new Error(message)
+  }
+
+  async function rejects(operation, message) {
+    try {
+      await operation()
+    } catch (error) {
+      assert(error instanceof Error, 'Expected a JavaScript Error')
+      return
+    }
+    throw new Error(message)
+  }
+
+  function checkUpdates(initial, trained, kind) {
+    assert(initial.length > 0 && initial.length === trained.length && initial.length % 5 === 0,
+      kind + ' sample count mismatch')
+    assert(trained.every(Number.isFinite), kind + ' diagnostics contain non-finite values')
+    // Each scalar records value, gradient, first moment, second moment, delta.
+    assert(trained.some((v, i) => i % 5 === 0 && v !== initial[i]), kind + ' values never changed')
+    assert(trained.some((v, i) => i % 5 === 3 && v > 0), kind + ' second moments never changed')
+  }
+
+  async function run() {
+    const { default: init, GpuTrainer, TextureSet } = await import('../pkg/tsnc.js')
+    await init()
+    assert(GpuTrainer, "Build pkg with the gpu feature before running this test")
+    assert(navigator.gpu, 'WebGPU unavailable. Run in a WebGPU browser over localhost or HTTPS.')
+    const rgba = new Uint8Array(16 * 16 * 4 * 3)
+    for (let i = 0; i < rgba.length / 4; i++) {
+      const t = i >> 8, x = i % 16, y = (i >> 4) % 16
+      rgba.set([16 + x * 10 + t * 18, 45 + 12 * y, (x * 13 + y * 19 + t * 33) % 256, 255], i * 4)
+    }
+    const create = options => GpuTrainer.create(rgba, 16, 16, 3, options)
+    await rejects(() => create({ batchSize: 0 }), 'Invalid batch size was accepted')
+    await rejects(() => create({ batch_size: 32 }), 'Unknown option was ignored')
+
+    // Widen the network, switch activation and freeze BC1 to verify the
+    // optional settings survive the JavaScript, Wasm and WGSL boundaries.
+    const frozen = await create({ hidden: 32, activation: 2, latentRate: 0 })
+    let before, after, snapshot
+    try {
+      before = await frozen.checkpoint()
+      await frozen.step(1)
+      after = await frozen.checkpoint()
+      snapshot = new TextureSet(after.toBytes())
+      const info = JSON.parse(snapshot.info())
+      assert(info.layers[0].outputs === 32 && info.activation === 2, 'Network settings ignored')
+      const previous = before.latents()
+      assert(after.latents().every((v, i) => i % 5 !== 0 || v === previous[i]),
+        'Latent parameters changed with zero learning rate')
+      checkUpdates(before.mlp(), after.mlp(), 'GELU MLP')
+    } finally {
+      snapshot?.free()
+      after?.free()
+      before?.free()
+      frozen.free()
+    }
+
+    const trainer = await create({ latents: 2, hidden: 16, batchSize: 128, downscale: [1, 2, 4, 4] })
+    let initial, final, bundle, compact
+    try {
+      initial = await trainer.checkpoint()
+      assert(initial.iteration === 0, 'Unexpected initial iteration')
+      await trainer.step(1)
+      assert(trainer.iteration === 1, 'Single step failed')
+      await trainer.step(7)
+      final = await trainer.checkpoint()
+      assert(initial.iteration === 0 && final.iteration === 8 && trainer.iteration === 8,
+        'Checkpoints did not retain independent iteration counts')
+      assert(Number.isFinite(final.loss) && final.loss >= 0, 'Invalid training loss')
+      checkUpdates(initial.mlp(), final.mlp(), 'MLP')
+      checkUpdates(initial.latents(), final.latents(), 'BC1')
+      await rejects(() => trainer.step(100001), 'Iteration limit was not enforced')
+      compact = await trainer.checkpoint(false, false)
+      assert(compact.mlp().length === 0 && compact.latents().length === 0, 'Disabled diagnostics returned data')
+      const bytes = final.toBytes()
+      const compactBytes = compact.toBytes()
+      assert(compactBytes.length === bytes.length && compactBytes.every((v, i) => v === bytes[i]),
+        'Diagnostics changed the serialized model')
+      bundle = new TextureSet(bytes)
+      const info = JSON.parse(bundle.info())
+      assert(info.textureCount === 3 && info.latents.length === 2, 'Invalid texture or latent count')
+      assert(info.latents[1].width === 8, 'Latent downscale ignored')
+      for (let i = 0; i < 3; i++) {
+        const output = bundle.decode(i, 0)
+        assert(output.length === 16 * 16 * 4 && output.some((v, j) => j % 4 !== 3 && v > 0),
+          'Expected non-black reconstructed image ' + i)
+      }
+      return 'GPU training passed with loss ' + final.loss
+    } finally {
+      compact?.free()
+      bundle?.free()
+      initial?.free()
+      final?.free()
+      trainer.free()
+    }
+  }
+
+  const result = document.querySelector('#result')
+  try {
+    result.textContent = await run()
+    document.body.dataset.status = 'pass'
+  } catch (error) {
+    result.textContent = error.stack || String(error)
+    document.body.dataset.status = 'fail'
+    console.error(error)
+  }
+</script>
