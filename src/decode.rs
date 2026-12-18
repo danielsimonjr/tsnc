@@ -144,16 +144,39 @@ impl<'a> Decoder<'a> {
 
     /// Decode one complete mip as tightly packed, row-major RGBA8.
     pub fn mip(&self, image: u32, level: u32) -> Result<Vec<u8>, String> {
-        let base = self
-            .bundle
-            .latents
-            .first()
-            .ok_or("missing latent surface")?;
+        let [width, height] = self.mip_dimensions(image, level)?;
+        self.mip_region(image, level, 0..width, 0..height, 1)
+    }
+
+    fn mip_dimensions(&self, image: u32, level: u32) -> Result<[u32; 2], String> {
+        let base = &self.bundle.latents[0];
         if level >= base.mip_count || image >= self.bundle.layers[2].outputs / 3 {
             return Err("image or mip index out of range".into());
         }
-        let width = (base.width >> level).max(1) as usize;
-        let height = (base.height >> level).max(1) as usize;
+        Ok([(base.width >> level).max(1), (base.height >> level).max(1)])
+    }
+
+    /// Decode a rectangular region of one mip as packed RGBA8. With a stride
+    /// of one this returns the exact crop. Larger strides sample every nth
+    /// column and row from the region's origin, for progressive previews.
+    pub fn mip_region(
+        &self,
+        image: u32,
+        level: u32,
+        columns: std::ops::Range<u32>,
+        rows: std::ops::Range<u32>,
+        stride: u32,
+    ) -> Result<Vec<u8>, String> {
+        let [width, height] = self.mip_dimensions(image, level)?;
+        if stride == 0
+            || columns.is_empty()
+            || rows.is_empty()
+            || columns.end > width
+            || rows.end > height
+        {
+            return Err("invalid mip region or stride".into());
+        }
+        let base = &self.bundle.latents[0];
         // The host SDK divides by the mip *count*, including level zero.
         let fraction = level as f32 / base.mip_count as f32;
         let mut samplers = Vec::new();
@@ -167,16 +190,18 @@ impl<'a> Decoder<'a> {
                 mip - low as f32,
             ));
         }
-        let size = width
-            .checked_mul(height)
+        let size = columns
+            .len()
+            .div_ceil(stride as usize)
+            .checked_mul(rows.len().div_ceil(stride as usize))
             .and_then(|n| n.checked_mul(4))
             .ok_or("output too large")?;
         let mut data = Vec::new();
         data.try_reserve_exact(size)
             .map_err(|_| "cannot allocate output texture")?;
-        for y in 0..height {
+        for y in rows.step_by(stride as usize) {
             let v = (y as f32 + 0.5) / height as f32;
-            for x in 0..width {
+            for x in columns.clone().step_by(stride as usize) {
                 let u = (x as f32 + 0.5) / width as f32;
                 let mut samples = [[0; 4]; 4];
                 for (sample, (low, high, t)) in samples.iter_mut().zip(&mut samplers) {
@@ -291,6 +316,33 @@ mod tests {
             ],
             latents: vec![surface],
         }
+    }
+
+    #[test]
+    fn region_matches_full_mip_samples() {
+        let mut b = model();
+        b.latents[0].width = 7;
+        b.latents[0].height = 5;
+        b.latents[0].data = [0x00, 0xf8, 0x1f, 0, 0xab, 0x1f, 0x28, 0x92].repeat(5);
+        let d = Decoder::new(&b).unwrap();
+        let full = d.mip(0, 0).unwrap();
+        for stride in [1, 2, 3, 10] {
+            let mut expected = Vec::new();
+            for y in (1..5).step_by(stride) {
+                for x in (1..6).step_by(stride) {
+                    let i = (y * 7 + x) * 4;
+                    expected.extend_from_slice(&full[i..i + 4]);
+                }
+            }
+            assert_eq!(
+                d.mip_region(0, 0, 1..6, 1..5, stride as u32).unwrap(),
+                expected
+            );
+        }
+        assert!(d.mip_region(0, 0, 0..8, 0..1, 1).is_err());
+        assert!(d.mip_region(0, 0, 0..1, 1..1, 1).is_err());
+        assert!(d.mip_region(0, 0, 0..1, 0..1, 0).is_err());
+        assert!(d.mip_region(0, 99, 0..1, 0..1, 1).is_err());
     }
 
     #[test]

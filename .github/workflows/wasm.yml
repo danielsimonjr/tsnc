@@ -2,32 +2,55 @@ name: Rust and WebAssembly
 on: [push, pull_request]
 permissions:
   contents: read
+env:
+  TSNC_TEST_DATA: tests/data
 jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo fmt --all --check
+      - name: Install software Vulkan
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mesa-vulkan-drivers libvulkan1
+      - name: Fetch SDK test bundles and verify against LFS pointers
+        run: bash wasm/fixtures.sh
+      - run: cargo test --locked
+      - run: cargo test --workspace --locked -- --include-ignored
+        env:
+          WGPU_BACKEND: vulkan
+          XDG_RUNTIME_DIR: ${{ runner.temp }}
   codec:
     runs-on: ubuntu-latest
-    env:
-      TSNC_TEST_DATA: tests/data
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: rustup target add wasm32-unknown-unknown
-      - run: cargo fmt --check
-      - run: cargo test --locked
       - name: Fetch SDK test bundles and verify against LFS pointers
-        run: |
-          for file in tests/data/test{1,2}.tsnc; do
-            hash=$(sed -n 's/^oid sha256://p' "$file")
-            curl -fsSL --retry 3 "https://media.githubusercontent.com/media/intel/tsnc/36d994ae983f498a7c32dc63e65a80ea7866103b/$file" -o "$file"
-            echo "$hash  $file" | sha256sum -c -
-          done
-      - run: cargo test --release --locked -- --ignored
-      - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+        run: bash wasm/fixtures.sh
+      - uses: actions/cache@v4
+        id: bindgen
+        with:
+          path: ~/.cargo/bin/wasm-bindgen
+          key: wasm-bindgen-cli-0.2.130-${{ runner.os }}-${{ runner.arch }}
+      - if: steps.bindgen.outputs.cache-hit != 'true'
+        run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
       - run: bash wasm/build.sh
       - run: node wasm/test.mjs
+      - run: bash editor/build.sh
+      - run: |
+          python3 -m pip install playwright==1.58.0
+          python3 -m playwright install --with-deps chromium
+          python3 wasm/gpu-test.py
       - run: npm pack ./pkg
       - uses: actions/upload-artifact@v4
         with:
           name: tsnc-wasm
           path: "*.tgz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tsnc-editor-web
+          path: editor/dist/

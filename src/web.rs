@@ -140,3 +140,141 @@ pub fn mipmaps_float(
 ) -> Result<Vec<f32>, JsError> {
     filters::mipmaps(pixels, width, height, channels, levels, filter, direct).map_err(error)
 }
+
+#[cfg(feature = "gpu")]
+mod gpu {
+    use super::error;
+    use crate::gpu::{Checkpoint, Options, Sample, Trainer};
+    use wasm_bindgen::prelude::*;
+
+    #[wasm_bindgen(typescript_custom_section)]
+    const OPTIONS_TS: &str = r#"
+export interface GpuOptions {
+    latents?: 2 | 3 | 4;
+    /** 0 = ReLU, 1 = SiLU, 2 = GELU. */
+    activation?: 0 | 1 | 2;
+    hidden?: 16 | 32;
+    batchSize?: number;
+    mlpRate?: number;
+    latentRate?: number;
+    /** One power of two per surface, up to 16. The first surface is full resolution. */
+    downscale?: [1, number, number, number];
+}
+"#;
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(typescript_type = "GpuOptions")]
+        pub type GpuOptions;
+    }
+
+    /// Live WebGPU training session. Await each operation before starting another.
+    /// Pause by withholding steps, or call free() to release the GPU resources.
+    #[wasm_bindgen]
+    pub struct GpuTrainer(Trainer);
+
+    #[wasm_bindgen]
+    impl GpuTrainer {
+        /// Train on concatenated RGBA8 textures. Requires WebGPU in a secure context.
+        #[wasm_bindgen]
+        pub async fn create(
+            rgba: &[u8],
+            width: u32,
+            height: u32,
+            textures: u32,
+            options: Option<GpuOptions>,
+        ) -> Result<GpuTrainer, JsError> {
+            let options = match options {
+                Some(value) => {
+                    let json = js_sys::JSON::stringify(&value)
+                        .ok()
+                        .and_then(|s| s.as_string())
+                        .ok_or_else(|| error("GPU options must be JSON serializable"))?;
+                    serde_json::from_str(&json)
+                        .map_err(|err| error(format!("Invalid GPU options: {err}")))?
+                }
+                None => Options::default(),
+            };
+            Trainer::new(rgba, width, height, textures, options)
+                .await
+                .map(Self)
+                .map_err(error)
+        }
+
+        /// Number of completed optimizer updates.
+        #[wasm_bindgen(getter)]
+        pub fn iteration(&self) -> u32 {
+            self.0.iteration()
+        }
+
+        /// Advance the optimizer. Use short chunks for interactive progress.
+        pub async fn step(&mut self, count: u32) -> Result<(), JsError> {
+            self.0.step(count).await.map_err(error)
+        }
+
+        /// Read back an independent snapshot of the current model and optimizer.
+        /// Pass false for either diagnostics flag to omit that history. Both default to true.
+        pub async fn checkpoint(
+            &self,
+            mlp: Option<bool>,
+            latents: Option<bool>,
+        ) -> Result<GpuCheckpoint, JsError> {
+            self.0
+                .checkpoint_with_history(mlp.unwrap_or(true), latents.unwrap_or(true))
+                .await
+                .map(GpuCheckpoint)
+                .map_err(error)
+        }
+    }
+
+    /// A training snapshot. Call free() after exporting the desired data.
+    #[wasm_bindgen]
+    pub struct GpuCheckpoint(Checkpoint);
+
+    fn diagnostics(samples: &[Sample]) -> Result<Vec<f32>, JsError> {
+        let mut data = Vec::new();
+        data.try_reserve_exact(samples.len() * 5)
+            .map_err(|_| error("Insufficient memory for training diagnostics"))?;
+        for sample in samples {
+            data.extend_from_slice(&[
+                sample.value,
+                sample.gradient,
+                sample.first,
+                sample.second,
+                sample.delta,
+            ]);
+        }
+        Ok(data)
+    }
+
+    #[wasm_bindgen]
+    impl GpuCheckpoint {
+        #[wasm_bindgen(getter)]
+        pub fn iteration(&self) -> u32 {
+            self.0.iteration
+        }
+
+        #[wasm_bindgen(getter)]
+        pub fn loss(&self) -> f32 {
+            self.0.loss
+        }
+
+        /// Export a TSNC file suitable for the TextureSet constructor.
+        #[wasm_bindgen(js_name = toBytes)]
+        pub fn to_bytes(&self) -> Result<Vec<u8>, JsError> {
+            self.0.bundle.to_bytes().map_err(error)
+        }
+
+        /// Value, gradient, Adam first and second moments, delta per scalar.
+        /// Each layer stores input-major weights, then biases.
+        pub fn mlp(&self) -> Result<Vec<f32>, JsError> {
+            diagnostics(&self.0.mlp)
+        }
+
+        /// Same five fields as mlp() per scalar. Each base-level BC1 block stores
+        /// six RGB endpoint components then sixteen row-major interpolation values.
+        pub fn latents(&self) -> Result<Vec<f32>, JsError> {
+            diagnostics(&self.0.latents)
+        }
+    }
+}
