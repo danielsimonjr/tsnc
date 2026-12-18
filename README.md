@@ -1,6 +1,24 @@
 # Texture Set Neural Compression (TSNC) SDK
 
-# Development
+## Rust and WebAssembly
+
+The [portable codec](docs/wasm.md) builds with Cargo on native platforms and
+as a browser and Node.js package with TypeScript declarations. It supports
+TSNC bundle I/O, CPU training, neural decompression, BC1, mipmaps, and PSNR.
+
+```sh
+cargo test --locked
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+bash wasm/build.sh
+node wasm/test.mjs
+npm pack ./pkg
+```
+
+The [Rust guide](docs/wasm.md) covers the JavaScript API, PNG command-line
+example, compatibility tests, and differences from GPU training.
+
+# Original Windows SDK
 ## Setting up environment (Windows)
 - Visual Studio 2022 with the following packages from the installer options:
   - Workloads

@@ -1,0 +1,18 @@
+{
+  "name": "@danielsimonjr/tsnc",
+  "version": "0.1.0",
+  "description": "Texture Set Neural Compression codec for browsers and Node.js",
+  "license": "MIT",
+  "repository": "github:danielsimonjr/tsnc",
+  "type": "module",
+  "main": "./tsnc.js",
+  "types": "./tsnc.d.ts",
+  "exports": {
+    ".": {
+      "types": "./tsnc.d.ts",
+      "default": "./tsnc.js"
+    },
+    "./tsnc_bg.wasm": "./tsnc_bg.wasm"
+  },
+  "files": ["tsnc.js", "tsnc.d.ts", "tsnc_bg.wasm", "tsnc_bg.wasm.d.ts", "LICENSE.txt"]
+}
